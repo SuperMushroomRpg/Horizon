@@ -1,0 +1,138 @@
+{
+  "ai": {
+    "models": [
+      {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "api_key_env": "GOOGLE_API_KEY"
+      },
+      {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash",
+        "api_key_env": "GOOGLE_API_KEY"
+      }
+    ],
+    "temperature": 0.3,
+    "max_tokens": 4096,
+    "throttle_sec": 1,
+    "languages": [
+      "zh"
+    ],
+    "analysis_concurrency": 2,
+    "enrichment_concurrency": 2
+  },
+  "processing": {
+    "profiles_dir": "profiles",
+    "default_profile": "ai-frontier",
+    "profile_settings": {
+      "ai-frontier": {
+        "threshold": 7.0,
+        "topic_dedup": true
+      },
+      "ai-opensource": {
+        "threshold": 7.0,
+        "topic_dedup": true
+      }
+    }
+  },
+  "display": {
+    "icon_style": "emoji"
+  },
+  "sources": {
+    "rss": [
+      {
+        "name": "OpenAI News",
+        "url": "https://openai.com/news/rss.xml",
+        "enabled": true,
+        "category": "frontier-models",
+        "profile": "ai-frontier"
+      },
+      {
+        "name": "Google AI Blog",
+        "url": "https://blog.google/technology/ai/rss/",
+        "enabled": true,
+        "category": "frontier-models",
+        "profile": "ai-frontier"
+      },
+      {
+        "name": "Google DeepMind",
+        "url": "https://deepmind.google/blog/rss.xml",
+        "enabled": true,
+        "category": "frontier-models",
+        "profile": "ai-frontier"
+      },
+      {
+        "name": "The Decoder",
+        "url": "https://the-decoder.com/feed/",
+        "enabled": true,
+        "category": "ai-news",
+        "profile": "ai-frontier"
+      },
+      {
+        "name": "HelloGitHub",
+        "url": "https://hellogithub.com/rss",
+        "enabled": true,
+        "category": "cool-apps",
+        "profile": "ai-opensource"
+      },
+      {
+        "name": "小众软件 Appinn",
+        "url": "https://www.appinn.com/feed/",
+        "enabled": true,
+        "category": "cool-apps",
+        "profile": "ai-opensource"
+      }
+    ],
+    "github": [
+      {
+        "type": "trending",
+        "enabled": true,
+        "category": "github-trending",
+        "profile": "ai-opensource"
+      }
+    ],
+    "telegram": {
+      "enabled": true,
+      "channels": [
+        {
+          "channel": "zaihuapd",
+          "enabled": true,
+          "fetch_limit": 10,
+          "profile": "ai-frontier"
+        }
+      ]
+    }
+  },
+  "collection": {
+    "time_window_hours": 24
+  },
+  "digest": {
+    "max_items": 7,
+    "profile_order": [
+      "ai-frontier",
+      "ai-opensource"
+    ],
+    "category_groups": {},
+    "default_group": "other",
+    "default_group_limit": null
+  },
+  "webhook": {
+    "enabled": true,
+    "url_env": "HORIZON_WEBHOOK_URL",
+    "delivery": "summary_and_items",
+    "overview_position": "first",
+    "platform": "generic",
+    "layout": "markdown",
+    "fallback_layout": "markdown",
+    "languages": [
+      "zh"
+    ],
+    "request_body": {
+      "chat_id": "${TELEGRAM_CHAT_ID}",
+      "parse_mode": "HTML",
+      "text": "#{summary?limit=3900&split=\n\n}",
+      "disable_web_page_preview": true
+    },
+    "headers": ""
+  }
+}
