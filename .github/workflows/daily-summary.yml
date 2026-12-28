@@ -1,0 +1,69 @@
+name: Horizon Telegram Daily Push
+
+on:
+  schedule:
+    # GitHub Actions 使用 UTC 时间（北京时间 = UTC + 8）
+    # 每天北京时间 09:30（UTC 01:30）推送早报（抓取最近 21 小时）
+    - cron: '30 1 * * *'
+    # 每天北京时间 12:30（UTC 04:30）推送午报（抓取最近 4 小时，避免重复）
+    - cron: '30 4 * * *'
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: '手动运行时抓取最近多少小时的资讯'
+        required: false
+        default: '24'
+
+concurrency:
+  group: horizon-telegram-daily
+  cancel-in-progress: false
+
+jobs:
+  daily-push:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install dependencies
+        run: uv sync --python 3.12
+
+      - name: Restore past summaries cache
+        uses: actions/cache@v4
+        with:
+          path: data/summaries
+          key: horizon-summaries-${{ github.run_id }}
+          restore-keys: |
+            horizon-summaries-
+
+      - name: Decide fetch window (hours)
+        id: window
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            HOURS="${{ github.event.inputs.hours || '24' }}"
+          elif [ "${{ github.event.schedule }}" = "30 4 * * *" ]; then
+            # 12:30 午报只抓最近 4 小时，避免和 09:30 早报重复
+            HOURS="4"
+          else
+            # 09:30 早报抓最近 21 小时，覆盖昨天午报到今早
+            HOURS="21"
+          fi
+          echo "hours=$HOURS" >> "$GITHUB_OUTPUT"
+          echo "Using fetch window: ${HOURS}h"
+
+      - name: Run Horizon and push to Telegram
+        env:
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          HORIZON_WEBHOOK_URL: ${{ secrets.HORIZON_WEBHOOK_URL }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: uv run --no-sync horizon --hours "${{ steps.window.outputs.hours }}"
