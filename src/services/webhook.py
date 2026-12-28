@@ -1,6 +1,7 @@
 """Webhook notification service for Horizon."""
 
 import asyncio
+import html
 import json
 import logging
 import os
@@ -157,6 +158,201 @@ def _render(
     return template
 
 
+def _escape_html_inline(text: str) -> str:
+    """Escape plain text for Telegram HTML and render Markdown links/bold cleanly."""
+    # Convert Markdown links [label](url) before escaping the remaining text.
+    parts: list[str] = []
+    last = 0
+    for m in re.finditer(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", text):
+        parts.append(_escape_html_text(text[last : m.start()]))
+        label = html.escape(m.group(1), quote=False)
+        href = html.escape(m.group(2), quote=True)
+        parts.append(f'<a href="{href}">{label}</a>')
+        last = m.end()
+    parts.append(_escape_html_text(text[last:]))
+    return "".join(parts)
+
+
+def _escape_html_text(text: str) -> str:
+    """Escape text for Telegram HTML while stripping raw Markdown syntax noise."""
+    cleaned = text.replace("\\`", "`").replace("\\_", "_").replace("\\*", "*")
+    escaped = html.escape(cleaned, quote=False)
+    # Convert **bold** to <b>bold</b> and strip inline backticks.
+    escaped = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", escaped)
+    escaped = re.sub(r"`([^`]+)`", r"\1", escaped)
+    return escaped
+
+
+def _split_bullet_sentences(content: str) -> list[str]:
+    """Split a dense block paragraph into crisp bullet points for Telegram cards."""
+    raw_lines = [ln.strip() for ln in content.splitlines() if ln.strip()]
+    bullets: list[str] = []
+    for line in raw_lines:
+        line = re.sub(r"^[-*•🔸]\s+", "", line)
+        # Split long Chinese/English multi-sentence paragraphs on sentence endings.
+        segs = re.split(r"(?<=[。！？!?])\s*", line)
+        for seg in segs:
+            seg = seg.strip()
+            if not seg:
+                continue
+            # Merge very short trailing fragments with the previous bullet.
+            if bullets and len(seg) < 10:
+                bullets[-1] = bullets[-1] + seg
+            else:
+                bullets.append(seg)
+    return bullets or [content.strip()]
+
+
+def _format_telegram_html(value: str, variables: dict) -> str:
+    """Render Horizon Markdown into a clean, magazine-style Telegram HTML card."""
+    cleaned = clean_app_summary_markdown(value).strip()
+    kind = str(variables.get("message_kind", ""))
+
+    if kind == "failure":
+        title = html.escape(str(variables.get("message_title") or "Horizon 运行异常"), quote=False)
+        return f"⚠️ <b>{title}</b>\n\n{_escape_html_text(cleaned)}"
+
+    if kind == "overview":
+        out: list[str] = []
+        for raw_line in cleaned.splitlines():
+            line = raw_line.strip()
+            if not line or line == "---":
+                continue
+            if line.startswith("# "):
+                heading = line[2:].strip()
+                out.append(f"📡 <b>{_escape_html_text(heading)}</b>")
+                continue
+            if line.startswith("> "):
+                quote_text = line[2:].strip()
+                out.append(f"<i>{_escape_html_text(quote_text)}</i>")
+                continue
+            if line.startswith("**") and line.endswith("**"):
+                section = line[2:-2].strip()
+                out.append(f"\n<b>{_escape_html_text(section)}</b>")
+                continue
+            # Numbered item: 1. [Title](url) ⭐️ 9.0/10
+            m_num = re.match(r"^(\d+\.\s+)(.+)$", line)
+            if m_num:
+                out.append(f"{m_num.group(1)}{_escape_html_inline(m_num.group(2))}")
+                continue
+            out.append(_escape_html_inline(line))
+        return "\n".join(out).strip()
+
+    # Single-item or full-summary card layout
+    title_text = ""
+    title_url = str(variables.get("item_url") or "").strip()
+    score_text = ""
+    meta_line = ""
+    lead_paras: list[str] = []
+    sections: list[tuple[str, str]] = []
+    refs: list[str] = []
+    in_refs = False
+
+    profile_id = str(variables.get("item_profile") or "")
+    badge = "🔥" if "frontier" in profile_id else "⚡"
+
+    for raw_line in cleaned.splitlines():
+        line = raw_line.strip()
+        if not line or line == "---":
+            continue
+        # Drop redundant "第 1/6 条" / "Item 1/6" counter line
+        if re.match(r"^(?:第\s*\d+/\d+\s*条|Item\s+\d+/\d+)$", line):
+            continue
+        # Drop raw anchor tags if any remain
+        if re.match(r"^<a\s+id=", line):
+            continue
+        # Heading line: ## [Title](url) ⭐️ 9.0/10  or  ### [Title](url)
+        m_head = re.match(
+            r"^#{2,3}\s+\[([^\]]+)\]\((https?://[^)\s]+)\)(?:\s*(⭐️\s*[\d.]+/10))?$",
+            line,
+        )
+        if m_head:
+            title_text = m_head.group(1).strip()
+            title_url = m_head.group(2).strip()
+            score_text = (m_head.group(3) or "").strip()
+            continue
+        # Drop cluttered backtick tag line (**标签**: `#tag1`, `#tag2`)
+        if re.match(r"^\*\*(?:标签|Tags)\*\*\s*:", line):
+            continue
+        # References block
+        if re.match(r"^\*\*(?:参考链接|References)\*\*$", line):
+            in_refs = True
+            continue
+        if in_refs:
+            if line.startswith("- "):
+                refs.append(_escape_html_inline(line[2:].strip()))
+                continue
+            in_refs = False
+        # Section block: **「小标题」** 内容...  or  **Title:** content...
+        m_sec = re.match(r"^\*\*(?:「([^」]+)」|([^*:]+):?)\*\*\s*(.+)$", line)
+        if m_sec:
+            sec_name = (m_sec.group(1) or m_sec.group(2) or "").strip()
+            sec_body = m_sec.group(3).strip()
+            sections.append((sec_name, sec_body))
+            continue
+        # Source metadata line: github · Thysrael · 12月28日 14:39
+        if " · " in line and not meta_line and not sections:
+            meta_line = line
+            continue
+        if sections:
+            prev_name, prev_body = sections[-1]
+            sections[-1] = (prev_name, f"{prev_body}\n{line}")
+        else:
+            lead_paras.append(line)
+
+    if not title_text:
+        title_text = str(variables.get("item_title") or variables.get("message_title") or "").strip()
+
+    blocks: list[str] = []
+    if title_text:
+        blocks.append(f"{badge} <b>{_escape_html_text(title_text)}</b>")
+
+    if lead_paras:
+        blocks.append("\n".join(_escape_html_inline(p) for p in lead_paras))
+
+    for sec_name, sec_body in sections:
+        bullets = _split_bullet_sentences(sec_body)
+        bullet_lines = "\n".join(f"🔸 {_escape_html_inline(b)}" for b in bullets)
+        blocks.append(f"👉 <b>{_escape_html_text(sec_name)}</b>\n\n{bullet_lines}")
+
+    if refs:
+        ref_lines = "\n".join(f"• {r}" for r in refs[:3])
+        blocks.append(f"📎 <b>参考资料</b>\n{ref_lines}")
+
+    footer_lines: list[str] = []
+    if title_url:
+        safe_href = html.escape(title_url, quote=True)
+        parsed = urlsplit(title_url)
+        short_label = (parsed.netloc + parsed.path).rstrip("/")
+        if len(short_label) > 42:
+            short_label = short_label[:39] + "..."
+        safe_label = html.escape(short_label or "点击直达项目", quote=False)
+        footer_lines.append(
+            f'🚀 <b>项目地址</b>：<b><u><a href="{safe_href}">{safe_label}</a></u></b>'
+        )
+    meta_parts: list[str] = []
+    if meta_line:
+        meta_parts.append(_escape_html_text(meta_line))
+    if score_text:
+        meta_parts.append(_escape_html_text(score_text))
+    if meta_parts:
+        footer_lines.append(f'<i>{" · ".join(meta_parts)}</i>')
+    if footer_lines:
+        blocks.append("<blockquote>" + "\n".join(footer_lines) + "</blockquote>")
+
+    return "\n\n".join(blocks).strip()
+
+
+def _extract_item_url(variables: dict) -> str:
+    """Return a valid http(s) URL for the current item message, if available."""
+    direct = str(variables.get("item_url") or "").strip()
+    if direct.startswith(("http://", "https://")):
+        return direct
+    summary = str(variables.get("summary") or "")
+    m = re.search(r"^#{2,3}\s+\[[^\]]+\]\((https?://[^)\s]+)\)", summary, re.MULTILINE)
+    return m.group(1).strip() if m else ""
+
+
 def _format_markdown_for_webhook(value: str) -> str:
     """Flatten HTML constructs that chat/webhook Markdown often cannot render."""
     return clean_app_summary_markdown(value)
@@ -170,7 +366,13 @@ def _prepare_variables_for_body(
         return variables
 
     prepared = dict(variables)
-    prepared["summary"] = _format_markdown_for_webhook(str(variables["summary"]))
+    if (
+        isinstance(raw_body, dict)
+        and str(raw_body.get("parse_mode", "")).strip().upper() == "HTML"
+    ):
+        prepared["summary"] = _format_telegram_html(str(variables["summary"]), variables)
+    else:
+        prepared["summary"] = _format_markdown_for_webhook(str(variables["summary"]))
     return prepared
 
 
@@ -207,13 +409,8 @@ def _extract_headers(headers_str: Optional[str]) -> dict:
     return headers
 
 
-def _host_matches_domains(host: str, domains: tuple[str, ...]) -> bool:
-    """Return True if host equals or is a subdomain of any domain in domains."""
-    return any(host == domain or host.endswith(f".{domain}") for domain in domains)
-
-
 def redact_url(url: str) -> str:
-    """Return a log-safe URL without query strings, fragments, credentials, or known webhook tokens."""
+    """Return a log-safe URL without query strings, fragments, or known webhook tokens."""
     try:
         parts = urlsplit(url)
     except ValueError:
@@ -221,16 +418,11 @@ def redact_url(url: str) -> str:
     if not parts.scheme or not parts.netloc:
         return "<redacted-url>"
 
-    netloc = parts.netloc
-    if "@" in netloc:
-        hostport = netloc.rsplit("@", 1)[1]
-        if not hostport:
-            return "<redacted-url>"
-        netloc = f"<redacted>@{hostport}"
-
     path = parts.path
     host = (parts.hostname or "").lower().rstrip(".")
-    if _host_matches_domains(host, ("discord.com", "discordapp.com")):
+    if host in {"discord.com", "discordapp.com"} or host.endswith(
+        (".discord.com", ".discordapp.com")
+    ):
         path = re.sub(
             r"(?i)(/api/(?:v\d+/)?webhooks/\d+/)[^/]+",
             r"\1<redacted>",
@@ -240,14 +432,8 @@ def redact_url(url: str) -> str:
         "/services/"
     ):
         path = "/services/<redacted>"
-    elif _host_matches_domains(host, ("feishu.cn", "larksuite.com", "larkoffice.com")):
-        path = re.sub(
-            r"(?i)(/open-apis/bot/v\d+/hook/)[^/]+",
-            r"\1<redacted>",
-            path,
-        )
 
-    return urlunsplit((parts.scheme, netloc, path, "", ""))
+    return urlunsplit((parts.scheme, parts.netloc, path, "", ""))
 
 
 def redact_headers(headers: dict[str, str]) -> dict[str, str]:
@@ -282,7 +468,7 @@ class WebhookNotifier:
             httpx.URL(url)
         except (httpx.InvalidURL, UnsafeURLError) as e:
             raise ValueError(
-                f"Webhook URL is structurally invalid: '{redact_url(url)}' — {e} "
+                f"Webhook URL is structurally invalid: '{url}' — {e} "
                 f"(env var '{self.config.url_env}')"
             ) from e
         return url
@@ -350,6 +536,24 @@ class WebhookNotifier:
         if raw_body:
             if isinstance(raw_body, (dict, list)):
                 rendered_obj = _render(raw_body, body_variables)
+                if (
+                    isinstance(rendered_obj, dict)
+                    and str(rendered_obj.get("parse_mode", "")).strip().upper() == "HTML"
+                    and str(variables.get("message_kind", "")) == "item"
+                    and "reply_markup" not in rendered_obj
+                ):
+                    item_url = _extract_item_url(variables)
+                    if item_url:
+                        rendered_obj["reply_markup"] = {
+                            "inline_keyboard": [
+                                [
+                                    {
+                                        "text": "🚀 点击直达项目地址",
+                                        "url": item_url,
+                                    }
+                                ]
+                            ]
+                        }
                 body_content = json.dumps(rendered_obj, ensure_ascii=False)
                 content_type = "application/json"
             elif isinstance(raw_body, str) and raw_body.strip():
