@@ -9,6 +9,11 @@
     "title": "lusor-ai/lusor",
     "url": "https://github.com/lusor-ai/lusor"
   },
+  "https://github.com/openbmb/voxcpm": {
+    "date": "2026-12-30",
+    "title": "OpenBMB/VoxCPM",
+    "url": "https://github.com/OpenBMB/VoxCPM"
+  },
   "https://github.com/opendatalab/mineru": {
     "date": "2026-12-28",
     "title": "opendatalab/MinerU",
@@ -23,6 +28,11 @@
     "date": "2026-12-28",
     "title": "Thysrael/Horizon",
     "url": "https://github.com/Thysrael/Horizon"
+  },
+  "https://openwall.com/lists/oss-security/2026/12/29/9": {
+    "date": "2026-12-30",
+    "title": "ConfusedTCP: Linux remote kernel memory corruption on default configuration",
+    "url": "https://www.openwall.com/lists/oss-security/2026/12/29/9"
   },
   "https://x.com/UnitreeRobotics/status/2137506962111955271": {
     "date": "2026-12-28",
