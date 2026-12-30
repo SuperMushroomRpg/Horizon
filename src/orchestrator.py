@@ -3,8 +3,11 @@
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from functools import cached_property
+import json
 from pathlib import Path
+import re
 from typing import List, Optional
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from rich.console import Console
 
@@ -22,6 +25,40 @@ from .processing import ProfileRegistry, deduplication, filtering
 from .processing.filtering import BalancedDigestResult
 from .processing.selection import DigestSelector, FilteringPipelineResult
 from .processing.tools import ToolRegistry
+
+
+_SEEN_RETENTION_DAYS = 60
+_TRACKING_PARAM_PREFIXES = ("utm_", "fbclid", "gclid", "spm", "ref", "share_source", "vd_source")
+_MD_LINK_RE = re.compile(r"\]\((https?://[^)\s]+)\)")
+
+
+def _normalize_seen_url(raw_url: str) -> str:
+    """Normalize a URL so repeat GitHub Trending repos and tracked links match reliably."""
+    url = str(raw_url or "").strip()
+    if not url:
+        return ""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return url.lower().rstrip("/")
+    scheme = (parts.scheme or "https").lower()
+    netloc = parts.netloc.lower()
+    if netloc.startswith("www."):
+        netloc = netloc[4:]
+    path = parts.path.rstrip("/")
+    # Canonicalize GitHub repo URLs case-insensitively to github.com/owner/repo
+    if netloc == "github.com":
+        segs = [s for s in path.split("/") if s]
+        if len(segs) >= 2:
+            return f"https://github.com/{segs[0].lower()}/{segs[1].lower()}"
+        path = path.lower()
+    kept_params = [
+        (k, v)
+        for k, v in parse_qsl(parts.query, keep_blank_values=False)
+        if not any(k.lower().startswith(p) for p in _TRACKING_PARAM_PREFIXES)
+    ]
+    query = urlencode(sorted(kept_params))
+    return urlunsplit((scheme, netloc, path, query, ""))
 
 
 class HorizonOrchestrator:
@@ -102,6 +139,25 @@ class HorizonOrchestrator:
                 summary.finish()
                 return
 
+            seen_urls = self._load_seen_urls()
+            if seen_urls:
+                before_seen = len(merged_items)
+                merged_items = [
+                    item
+                    for item in merged_items
+                    if _normalize_seen_url(str(item.url)) not in seen_urls
+                ]
+                skipped_seen = before_seen - len(merged_items)
+                if skipped_seen:
+                    self.console.print(
+                        f"{self.icons['merge']} Skipped {skipped_seen} already-delivered items "
+                        f"→ {len(merged_items)} fresh items\n"
+                    )
+            if not merged_items:
+                self.console.print("No new items since previous deliveries; skipping.\n")
+                summary.finish()
+                return
+
             analyzed_items = await self.analyze_items(merged_items)
             scored = sum(filtering.score_of(item) >= 0 for item in analyzed_items)
             summary.batch("Analysis", scored, len(merged_items))
@@ -109,6 +165,11 @@ class HorizonOrchestrator:
             selected = await self.select_digest_items(analyzed_items)
             summary.add("Selection", f"{len(selected.items):,} selected")
             self._print_selection(selected.items)
+            if not selected.items:
+                self.console.print("No fresh items met the score threshold; skipping delivery.\n")
+                summary.finish()
+                return
+
             enrichment = await self.enrich_items(selected.items)
             summary.batch("Enrichment", enrichment.succeeded_count, len(selected.items))
             if enrichment.status == "failure":
@@ -122,6 +183,7 @@ class HorizonOrchestrator:
                 total_fetched=report.total_fetched,
                 date=datetime.now(timezone.utc).date().isoformat(),
             )
+            self._record_seen_items(selected.items)
             summary.publication(published)
         except Exception as exc:
             summary.finish(error=exc)
@@ -129,6 +191,64 @@ class HorizonOrchestrator:
             raise
 
         summary.finish()
+
+    def _seen_file(self) -> Path:
+        return self.storage.data_dir / "seen_items.json"
+
+    def _load_seen_entries(self) -> dict[str, dict[str, str]]:
+        path = self._seen_file()
+        entries: dict[str, dict[str, str]] = {}
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=_SEEN_RETENTION_DAYS)).date().isoformat()
+        if path.exists():
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    for norm_url, meta in raw.items():
+                        if isinstance(meta, dict):
+                            seen_date = str(meta.get("date") or "")
+                            if not seen_date or seen_date >= cutoff:
+                                entries[norm_url] = meta
+            except (OSError, ValueError):
+                pass
+        return entries
+
+    def _load_seen_urls(self) -> set[str]:
+        urls = set(self._load_seen_entries().keys())
+        # Also backstop from saved local summaries so past runs are never repeated.
+        if self.storage.summaries_dir.exists():
+            for md_file in self.storage.summaries_dir.glob("horizon-*.md"):
+                try:
+                    text = md_file.read_text(encoding="utf-8")
+                except OSError:
+                    continue
+                for m in _MD_LINK_RE.finditer(text):
+                    norm = _normalize_seen_url(m.group(1))
+                    if norm:
+                        urls.add(norm)
+        return urls
+
+    def _record_seen_items(self, items: List[ContentItem]) -> None:
+        if not items:
+            return
+        entries = self._load_seen_entries()
+        today = datetime.now(timezone.utc).date().isoformat()
+        for item in items:
+            if not (item.processing and item.processing.artifacts):
+                continue
+            norm = _normalize_seen_url(str(item.url))
+            if norm:
+                entries[norm] = {
+                    "url": str(item.url),
+                    "title": str(item.title)[:120],
+                    "date": today,
+                }
+        try:
+            self._seen_file().write_text(
+                json.dumps(entries, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
 
     def _print_selection(self, items: List[ContentItem]) -> None:
         counts = Counter(f"{item.source_type.value}/{sub_source_label(item)}" for item in items)
