@@ -14,12 +14,12 @@
     ],
     "temperature": 0.3,
     "max_tokens": 4096,
-    "throttle_sec": 1,
+    "throttle_sec": 5,
     "languages": [
       "zh"
     ],
-    "analysis_concurrency": 2,
-    "enrichment_concurrency": 2
+    "analysis_concurrency": 1,
+    "enrichment_concurrency": 1
   },
   "processing": {
     "profiles_dir": "profiles",
@@ -91,13 +91,16 @@
         "profile": "ai-opensource"
       }
     ],
+    "hackernews": {
+      "enabled": false
+    },
     "telegram": {
       "enabled": true,
       "channels": [
         {
           "channel": "zaihuapd",
           "enabled": true,
-          "fetch_limit": 10,
+          "fetch_limit": 8,
           "profile": "ai-frontier"
         }
       ]
@@ -107,7 +110,7 @@
     "time_window_hours": 24
   },
   "digest": {
-    "max_items": 7,
+    "max_items": 6,
     "profile_order": [
       "ai-frontier",
       "ai-opensource"
