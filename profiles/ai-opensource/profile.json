@@ -18,7 +18,7 @@
       {
         "id": "highlights",
         "type": "section",
-        "tools": ["web_search"]
+        "tools": []
       },
       {
         "id": "howto_try",
