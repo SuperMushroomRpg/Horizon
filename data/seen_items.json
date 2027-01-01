@@ -79,10 +79,20 @@
     "title": "yushui2022/Moltskin-Browser",
     "url": "https://github.com/yushui2022/Moltskin-Browser"
   },
+  "https://mooth.ai/blog/chatgpt-desktop-privacy-switch-bypass": {
+    "date": "2027-01-01",
+    "title": "报告称 ChatGPT 桌面版关闭隐私开关仍上传代码，单次最多 1 MiB",
+    "url": "https://mooth.ai/blog/chatgpt-desktop-privacy-switch-bypass"
+  },
   "https://openwall.com/lists/oss-security/2026/12/29/9": {
     "date": "2026-12-30",
     "title": "ConfusedTCP: Linux remote kernel memory corruption on default configuration",
     "url": "https://www.openwall.com/lists/oss-security/2026/12/29/9"
+  },
+  "https://x.com/AnthropicAI/status/2138823726552809906": {
+    "date": "2027-01-01",
+    "title": "🤖 Anthropic 承认无意中将用户的聊天标题与位置数据共享给反欺诈供应商 Sift",
+    "url": "https://x.com/AnthropicAI/status/2138823726552809906"
   },
   "https://x.com/UnitreeRobotics/status/2137506962111955271": {
     "date": "2026-12-28",
