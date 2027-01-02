@@ -1,4 +1,9 @@
 {
+  "https://247wallst.com/investing/2026/12/30/openai-lost-more-money-in-3-months-than-anthropic-has-in-its-entire-history-and-it-still-wants-to-go-public": {
+    "date": "2027-01-02",
+    "title": "OpenAI 三季度运营亏损 135 亿美元，仍计划 2027 年上半年上市",
+    "url": "https://247wallst.com/investing/2026/12/30/openai-lost-more-money-in-3-months-than-anthropic-has-in-its-entire-history-and-it-still-wants-to-go-public/"
+  },
   "https://androidauthority.com/gemini-live-real-time-android-app-voice-control-3750849": {
     "date": "2026-12-31",
     "title": "谷歌应用代码现新按钮，Gemini Live 或可实时操控安卓应用",
@@ -19,6 +24,11 @@
     "title": "Strata 0.2.47 发布，8GB 显卡也能用 GPU 读图了｜但我可能要叛变了",
     "url": "https://www.appinn.com/strata-0-2-47/"
   },
+  "https://appinn.com/unsloth-creative-studio": {
+    "date": "2027-01-02",
+    "title": "Unsloth 推出本地 AI 创作工作台：生成图片、视频、音乐，还能克隆声音",
+    "url": "https://www.appinn.com/unsloth-creative-studio/"
+  },
   "https://csrc.nist.gov/projects/crypto-transitions": {
     "date": "2026-12-31",
     "title": "NIST – Cryptographic Algorithm Transitions",
@@ -38,6 +48,11 @@
     "date": "2027-01-01",
     "title": "firecrawl/firecrawl",
     "url": "https://github.com/firecrawl/firecrawl"
+  },
+  "https://github.com/huggingface/speech-to-speech": {
+    "date": "2027-01-02",
+    "title": "huggingface/speech-to-speech",
+    "url": "https://github.com/huggingface/speech-to-speech"
   },
   "https://github.com/lusor-ai/lusor": {
     "date": "2026-12-28",
@@ -94,9 +109,19 @@
     "title": "🤖 Anthropic 承认无意中将用户的聊天标题与位置数据共享给反欺诈供应商 Sift",
     "url": "https://x.com/AnthropicAI/status/2138823726552809906"
   },
+  "https://x.com/Tesla/status/2138675713834365309": {
+    "date": "2027-01-02",
+    "title": "特斯拉首次公开演示第三代 Optimus，可自主踢足球、抬三人座沙发",
+    "url": "https://x.com/Tesla/status/2138675713834365309"
+  },
   "https://x.com/UnitreeRobotics/status/2137506962111955271": {
     "date": "2026-12-28",
     "title": "宇树开源 Dex5-S 灵巧手",
     "url": "https://x.com/UnitreeRobotics/status/2137506962111955271"
+  },
+  "https://x.com/_mohansolo/status/2139131737057951781": {
+    "date": "2027-01-02",
+    "title": "🤖 Google Antigravity 再次为全体用户重置 Gemini 配额，周刷新时间不变",
+    "url": "https://x.com/_mohansolo/status/2139131737057951781"
   }
 }
