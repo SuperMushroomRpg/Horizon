@@ -54,6 +54,11 @@
     "title": "huggingface/speech-to-speech",
     "url": "https://github.com/huggingface/speech-to-speech"
   },
+  "https://github.com/ladybirdbrowser/ladybird": {
+    "date": "2027-01-02",
+    "title": "LadybirdBrowser/ladybird",
+    "url": "https://github.com/LadybirdBrowser/ladybird"
+  },
   "https://github.com/lusor-ai/lusor": {
     "date": "2026-12-28",
     "title": "lusor-ai/lusor",
@@ -83,6 +88,11 @@
     "date": "2026-12-31",
     "title": "soxoj/maigret",
     "url": "https://github.com/soxoj/maigret"
+  },
+  "https://github.com/t8y2/motty": {
+    "date": "2027-01-02",
+    "title": "t8y2/motty",
+    "url": "https://github.com/t8y2/motty"
   },
   "https://github.com/thysrael/horizon": {
     "date": "2026-12-28",
